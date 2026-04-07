@@ -70,6 +70,7 @@ tr:hover td { background: #fafaf8; }
     <option value="drv">Sort: Driving distance ↓</option>
     <option value="form">Sort: Recent form ↓</option>
     <option value="hist">Sort: Course history ↓</option>
+    <option value="fmv">Sort: FMV ↓</option>
   </select>
 </div>
 
@@ -98,6 +99,7 @@ tr:hover td { background: #fafaf8; }
   <th onclick="setSort('drv')">Drive</th>
   <th onclick="setSort('form')">Form</th>
   <th onclick="setSort('hist')">History</th>
+  <th onclick="setSort('fmv')">FMV ▸</th>
 </tr>
 </thead>
 <tbody id="tbody"></tbody>
@@ -105,7 +107,8 @@ tr:hover td { background: #fafaf8; }
 </div>
 
 <div class="footnote">
-  <strong>Win Score weights:</strong> SG: Approach (28%) + SG: Tee-to-Green (20%) + SG: Around Green (16%) + Par 5 scoring (14%) + Driving distance (9%) + Recent form (8%) + Course history (5%) — based on historical Augusta winner profiles. SG stats are estimated from 2025–26 season data. Odds via FanDuel, subject to change. Not financial or betting advice.
+  <strong>Win Score weights:</strong> SG: Approach (28%) + SG: Tee-to-Green (20%) + SG: Around Green (16%) + Par 5 scoring (14%) + Driving distance (9%) + Recent form (8%) + Course history (5%) — based on historical Augusta winner profiles. SG stats are estimated from 2025–26 season data. Odds via FanDuel, subject to change. Not financial or betting advice.<br>
+  <strong>FMV methodology:</strong> Based on 9-team auction (pot = $11,250). Green Jacket value uses normalized win probability × $2,250. Aggregate &amp; daily value uses a flatter probability curve (√win prob, normalized) — aggregate applies a 50% capture factor to reflect team dependency. Minimum $20. Round to nearest $10.
 </div>
 
 <script>
@@ -195,6 +198,26 @@ const PLAYERS = [
   {name:"Marco Penge",odds:7000,champ:false,sgApp:0.40,sgAtg:0.36,sgT2g:0.60,par5:4.76,drv:294,form:4,hist:1},
 ];
 
+// ── FMV calculation ──────────────────────────────────────────────
+// Total pot = 9 teams × $1,250 cap = $11,250
+// Prizes: GJ 20% ($2,250) | 1st Agg 40% ($4,500) | 2nd Agg 20% ($2,250) | Daily 20% ($2,250)
+const TOTAL_POT = 9 * 1250;
+(function computeFMV() {
+  const rawWin  = PLAYERS.map(p => 100 / (100 + p.odds));
+  const sumWin  = rawWin.reduce((a, b) => a + b, 0);
+  const rawPerf = rawWin.map(w => Math.sqrt(w));   // flatter curve for agg/daily
+  const sumPerf = rawPerf.reduce((a, b) => a + b, 0);
+  PLAYERS.forEach((p, i) => {
+    const pWin  = rawWin[i]  / sumWin;
+    const pPerf = rawPerf[i] / sumPerf;
+    const gjVal    = pWin  * TOTAL_POT * 0.20;         // green jacket
+    const aggVal   = pPerf * TOTAL_POT * 0.60 * 0.50;  // aggregate (50% capture — team-dependent)
+    const dailyVal = pPerf * TOTAL_POT * 0.20;         // daily low
+    p.fmv = Math.max(20, Math.round((gjVal + aggVal + dailyVal) / 10) * 10);
+  });
+})();
+// ─────────────────────────────────────────────────────────────────
+
 function getTier(odds) {
   if (odds <= 1600) return 1;
   if (odds <= 5000) return 2;
@@ -272,6 +295,7 @@ function render() {
       <td style="color:#666">${p.drv} yds</td>
       <td>${starRating(p.form, 10)}</td>
       <td>${starRating(p.hist, 10)}</td>
+      <td style="font-weight:700;color:#1D9E75">$${p.fmv}</td>
     </tr>`;
   }).join('');
 }
