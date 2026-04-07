@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2026 Masters Field Analyzer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8f7f4; color: #1a1a1a; padding: 20px; }
+.header { padding: 1rem 0 1rem; border-bottom: 1px solid #e0e0d8; margin-bottom: 1rem; }
+.header h1 { font-size: 20px; font-weight: 600; }
+.header p { font-size: 13px; color: #666; margin-top: 4px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 1rem; align-items: center; }
+.controls input[type=text] { flex: 1; min-width: 160px; font-size: 13px; padding: 7px 10px; border-radius: 8px; border: 1px solid #ccc; background: #fff; }
+.controls select { font-size: 13px; padding: 7px 10px; border-radius: 8px; border: 1px solid #ccc; background: #fff; }
+.legend-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; font-size: 11px; color: #666; align-items: center; }
+.legend-row .item { display: flex; align-items: center; gap: 4px; }
+.past-champ-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1D9E75; }
+.tier-badge { display: inline-block; padding: 2px 7px; border-radius: 10px; font-size: 10px; font-weight: 600; }
+.t1 { background: #E1F5EE; color: #0F6E56; }
+.t2 { background: #dbeeff; color: #185FA5; }
+.t3 { background: #fff3d8; color: #854F0B; }
+.t4 { background: #f0eeea; color: #5F5E5A; }
+.count-info { font-size: 12px; color: #888; margin-bottom: 8px; }
+.table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid #e0e0d8; background: #fff; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th { text-align: left; padding: 8px 10px; font-weight: 600; font-size: 11px; color: #555; border-bottom: 1px solid #e0e0d8; cursor: pointer; white-space: nowrap; background: #f4f2ed; position: sticky; top: 0; z-index: 2; }
+th:hover { color: #111; }
+td { padding: 7px 10px; border-bottom: 0.5px solid #f0eeea; vertical-align: middle; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #fafaf8; }
+.name-cell { font-weight: 600; font-size: 13px; }
+.past-champ { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #1D9E75; margin-left: 5px; vertical-align: middle; }
+.odds-cell { font-weight: 700; color: #185FA5; }
+.score-bar { display: flex; align-items: center; gap: 6px; }
+.bar-bg { width: 60px; height: 6px; border-radius: 3px; background: #eee; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 3px; }
+.score-num { font-weight: 600; font-size: 12px; min-width: 24px; text-align: right; }
+.sg-pos { color: #1D9E75; font-weight: 600; }
+.sg-neg { color: #D85A30; font-weight: 600; }
+.sg-neu { color: #888; }
+.stars { color: #c8a000; letter-spacing: -1px; font-size: 11px; }
+.empty-stars { color: #ddd; letter-spacing: -1px; font-size: 11px; }
+.metric-label { font-size: 10px; color: #999; }
+.footnote { font-size: 11px; color: #999; margin-top: 12px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>⛳ 2026 Masters Field — Augusta National</h1>
+  <p>April 9–12, 2026 &nbsp;·&nbsp; FanDuel odds (as of Apr 4, 2026) &nbsp;·&nbsp; Win Score = weighted composite of all key Augusta metrics</p>
+</div>
+
+<div class="controls">
+  <input type="text" id="search" placeholder="Search player..." oninput="render()">
+  <select id="tier-filter" onchange="render()">
+    <option value="">All tiers</option>
+    <option value="1">Tier 1 — Favorites (≤+1600)</option>
+    <option value="2">Tier 2 — Contenders (+2000–+5000)</option>
+    <option value="3">Tier 3 — Longshots (+5500–+12500)</option>
+    <option value="4">Tier 4 — Field (+15000+)</option>
+  </select>
+  <select id="sort-col" onchange="handleSelectSort()">
+    <option value="score">Sort: Win score ↓</option>
+    <option value="odds">Sort: Odds (short to long)</option>
+    <option value="sgApp">Sort: SG Approach ↓</option>
+    <option value="sgAtg">Sort: SG Around Green ↓</option>
+    <option value="sgT2g">Sort: SG Tee-to-Green ↓</option>
+    <option value="par5">Sort: Par 5 scoring ↓</option>
+    <option value="drv">Sort: Driving distance ↓</option>
+    <option value="form">Sort: Recent form ↓</option>
+    <option value="hist">Sort: Course history ↓</option>
+  </select>
+</div>
+
+<div class="legend-row">
+  <div class="item"><span class="past-champ-dot"></span> Past champion</div>
+  <div class="item"><span class="tier-badge t1">T1</span> Favorites</div>
+  <div class="item"><span class="tier-badge t2">T2</span> Contenders</div>
+  <div class="item"><span class="tier-badge t3">T3</span> Longshots</div>
+  <div class="item"><span class="tier-badge t4">T4</span> Field</div>
+  <div class="item" style="margin-left:auto"><span class="sg-pos">+#.##</span> = above avg &nbsp; <span class="sg-neg">negative</span> = below avg</div>
+</div>
+
+<div class="count-info" id="count-info">Loading...</div>
+<div class="table-wrap">
+<table id="main-table">
+<thead>
+<tr>
+  <th onclick="setSort('name')">Player</th>
+  <th onclick="setSort('tier')">Tier</th>
+  <th onclick="setSort('odds')">FD Odds</th>
+  <th onclick="setSort('score')">Win Score</th>
+  <th onclick="setSort('sgApp')">SG: App ▸</th>
+  <th onclick="setSort('sgAtg')">SG: AtG ▸</th>
+  <th onclick="setSort('sgT2g')">SG: T2G ▸</th>
+  <th onclick="setSort('par5')">Par 5 avg</th>
+  <th onclick="setSort('drv')">Drive</th>
+  <th onclick="setSort('form')">Form</th>
+  <th onclick="setSort('hist')">History</th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+</div>
+
+<div class="footnote">
+  <strong>Win Score weights:</strong> SG: Approach (28%) + SG: Tee-to-Green (20%) + SG: Around Green (16%) + Par 5 scoring (14%) + Driving distance (9%) + Recent form (8%) + Course history (5%) — based on historical Augusta winner profiles. SG stats are estimated from 2025–26 season data. Odds via FanDuel, subject to change. Not financial or betting advice.
+</div>
+
+<script>
+const PLAYERS = [
+  {name:"Scottie Scheffler",odds:550,champ:true,sgApp:1.18,sgAtg:0.42,sgT2g:1.52,par5:4.62,drv:306,form:9,hist:9},
+  {name:"Bryson DeChambeau",odds:1000,champ:false,sgApp:0.82,sgAtg:0.31,sgT2g:1.05,par5:4.48,drv:323,form:9,hist:8},
+  {name:"Jon Rahm",odds:1000,champ:true,sgApp:0.95,sgAtg:0.38,sgT2g:1.22,par5:4.55,drv:311,form:7,hist:9},
+  {name:"Rory McIlroy",odds:1100,champ:true,sgApp:0.78,sgAtg:0.22,sgT2g:1.31,par5:4.52,drv:318,form:6,hist:9},
+  {name:"Xander Schauffele",odds:1500,champ:false,sgApp:0.71,sgAtg:0.55,sgT2g:0.98,par5:4.58,drv:301,form:5,hist:8},
+  {name:"Ludvig Aberg",odds:1600,champ:false,sgApp:0.65,sgAtg:0.28,sgT2g:0.88,par5:4.61,drv:315,form:7,hist:6},
+  {name:"Matt Fitzpatrick",odds:2000,champ:false,sgApp:0.91,sgAtg:0.48,sgT2g:1.08,par5:4.68,drv:292,form:9,hist:7},
+  {name:"Cameron Young",odds:2000,champ:false,sgApp:0.62,sgAtg:0.41,sgT2g:0.85,par5:4.55,drv:319,form:8,hist:5},
+  {name:"Tommy Fleetwood",odds:2200,champ:false,sgApp:0.74,sgAtg:0.35,sgT2g:0.92,par5:4.72,drv:296,form:8,hist:7},
+  {name:"Patrick Reed",odds:2700,champ:true,sgApp:0.68,sgAtg:0.52,sgT2g:0.88,par5:4.65,drv:298,form:8,hist:8},
+  {name:"Justin Rose",odds:2700,champ:false,sgApp:0.58,sgAtg:0.44,sgT2g:0.78,par5:4.71,drv:289,form:7,hist:8},
+  {name:"Collin Morikawa",odds:2700,champ:false,sgApp:0.88,sgAtg:0.31,sgT2g:1.01,par5:4.70,drv:291,form:5,hist:8},
+  {name:"Brooks Koepka",odds:3000,champ:false,sgApp:0.55,sgAtg:0.28,sgT2g:0.72,par5:4.62,drv:308,form:5,hist:7},
+  {name:"Jordan Spieth",odds:3300,champ:true,sgApp:0.48,sgAtg:0.65,sgT2g:0.75,par5:4.68,drv:294,form:5,hist:8},
+  {name:"Hideki Matsuyama",odds:3500,champ:true,sgApp:0.62,sgAtg:0.38,sgT2g:0.82,par5:4.64,drv:295,form:5,hist:8},
+  {name:"Min Woo Lee",odds:3500,champ:false,sgApp:0.55,sgAtg:0.42,sgT2g:0.79,par5:4.66,drv:305,form:6,hist:4},
+  {name:"Robert MacIntyre",odds:4000,champ:false,sgApp:0.52,sgAtg:0.38,sgT2g:0.74,par5:4.73,drv:301,form:6,hist:5},
+  {name:"Viktor Hovland",odds:4000,champ:false,sgApp:0.48,sgAtg:0.32,sgT2g:0.71,par5:4.69,drv:308,form:5,hist:6},
+  {name:"Shane Lowry",odds:4500,champ:false,sgApp:0.51,sgAtg:0.55,sgT2g:0.72,par5:4.74,drv:288,form:5,hist:6},
+  {name:"Chris Gotterup",odds:5000,champ:false,sgApp:0.45,sgAtg:0.35,sgT2g:0.65,par5:4.68,drv:312,form:7,hist:3},
+  {name:"Tyrrell Hatton",odds:5500,champ:false,sgApp:0.62,sgAtg:0.48,sgT2g:0.81,par5:4.72,drv:291,form:5,hist:5},
+  {name:"Russell Henley",odds:5500,champ:false,sgApp:0.78,sgAtg:0.61,sgT2g:0.92,par5:4.69,drv:286,form:7,hist:5},
+  {name:"Patrick Cantlay",odds:5500,champ:false,sgApp:0.52,sgAtg:0.45,sgT2g:0.72,par5:4.72,drv:290,form:4,hist:5},
+  {name:"Akshay Bhatia",odds:5500,champ:false,sgApp:0.82,sgAtg:0.38,sgT2g:0.88,par5:4.66,drv:310,form:8,hist:4},
+  {name:"Si Woo Kim",odds:5500,champ:false,sgApp:0.45,sgAtg:0.42,sgT2g:0.68,par5:4.75,drv:295,form:5,hist:4},
+  {name:"Sepp Straka",odds:6000,champ:false,sgApp:0.68,sgAtg:0.44,sgT2g:0.82,par5:4.68,drv:294,form:7,hist:6},
+  {name:"Joaquin Niemann",odds:6000,champ:false,sgApp:0.48,sgAtg:0.38,sgT2g:0.72,par5:4.65,drv:309,form:5,hist:4},
+  {name:"Sam Burns",odds:6500,champ:false,sgApp:0.42,sgAtg:0.38,sgT2g:0.65,par5:4.74,drv:292,form:4,hist:4},
+  {name:"Justin Thomas",odds:6500,champ:false,sgApp:0.55,sgAtg:0.42,sgT2g:0.75,par5:4.71,drv:295,form:4,hist:6},
+  {name:"Corey Conners",odds:6500,champ:false,sgApp:0.72,sgAtg:0.32,sgT2g:0.82,par5:4.70,drv:291,form:6,hist:7},
+  {name:"Jason Day",odds:6500,champ:false,sgApp:0.45,sgAtg:0.51,sgT2g:0.68,par5:4.72,drv:294,form:4,hist:7},
+  {name:"Adam Scott",odds:6500,champ:true,sgApp:0.85,sgAtg:0.38,sgT2g:0.92,par5:4.66,drv:295,form:5,hist:7},
+  {name:"Jake Knapp",odds:6500,champ:false,sgApp:0.38,sgAtg:0.28,sgT2g:0.55,par5:4.68,drv:318,form:6,hist:3},
+  {name:"Sungjae Im",odds:7000,champ:false,sgApp:0.42,sgAtg:0.35,sgT2g:0.62,par5:4.74,drv:296,form:4,hist:5},
+  {name:"Jacob Bridgeman",odds:7500,champ:false,sgApp:0.52,sgAtg:0.38,sgT2g:0.68,par5:4.72,drv:298,form:7,hist:2},
+  {name:"Gary Woodland",odds:7500,champ:false,sgApp:0.38,sgAtg:0.28,sgT2g:0.55,par5:4.68,drv:316,form:4,hist:4},
+  {name:"Nicolai Hojgaard",odds:8000,champ:false,sgApp:0.45,sgAtg:0.41,sgT2g:0.65,par5:4.74,drv:302,form:5,hist:3},
+  {name:"Cameron Smith",odds:8000,champ:true,sgApp:0.42,sgAtg:0.58,sgT2g:0.68,par5:4.65,drv:285,form:4,hist:7},
+  {name:"Will Zalatoris",odds:8000,champ:false,sgApp:0.65,sgAtg:0.32,sgT2g:0.78,par5:4.68,drv:302,form:4,hist:6},
+  {name:"Sahith Theegala",odds:8000,champ:false,sgApp:0.42,sgAtg:0.38,sgT2g:0.62,par5:4.72,drv:305,form:5,hist:3},
+  {name:"J.J. Spaun",odds:8000,champ:false,sgApp:0.35,sgAtg:0.32,sgT2g:0.52,par5:4.78,drv:291,form:4,hist:3},
+  {name:"Harris English",odds:8000,champ:false,sgApp:0.38,sgAtg:0.45,sgT2g:0.58,par5:4.76,drv:290,form:4,hist:4},
+  {name:"Daniel Berger",odds:8000,champ:false,sgApp:0.42,sgAtg:0.38,sgT2g:0.62,par5:4.74,drv:295,form:4,hist:4},
+  {name:"Maverick McNealy",odds:10000,champ:false,sgApp:0.35,sgAtg:0.35,sgT2g:0.55,par5:4.78,drv:288,form:4,hist:3},
+  {name:"Thomas Detry",odds:10000,champ:false,sgApp:0.38,sgAtg:0.32,sgT2g:0.55,par5:4.79,drv:295,form:4,hist:3},
+  {name:"Brian Harman",odds:10000,champ:false,sgApp:0.38,sgAtg:0.52,sgT2g:0.62,par5:4.78,drv:281,form:5,hist:5},
+  {name:"Tony Finau",odds:10000,champ:false,sgApp:0.32,sgAtg:0.28,sgT2g:0.48,par5:4.74,drv:310,form:3,hist:5},
+  {name:"Max Homa",odds:10000,champ:false,sgApp:0.35,sgAtg:0.38,sgT2g:0.58,par5:4.76,drv:295,form:3,hist:4},
+  {name:"Ben Griffin",odds:10000,champ:false,sgApp:0.32,sgAtg:0.32,sgT2g:0.48,par5:4.79,drv:294,form:4,hist:1},
+  {name:"Casey Jarvis",odds:10000,champ:false,sgApp:0.28,sgAtg:0.25,sgT2g:0.42,par5:4.82,drv:312,form:6,hist:1},
+  {name:"Aaron Rai",odds:12500,champ:false,sgApp:0.35,sgAtg:0.38,sgT2g:0.55,par5:4.80,drv:289,form:4,hist:3},
+  {name:"Wyndham Clark",odds:12500,champ:false,sgApp:0.28,sgAtg:0.28,sgT2g:0.45,par5:4.78,drv:308,form:3,hist:3},
+  {name:"Tom Kim",odds:12500,champ:false,sgApp:0.32,sgAtg:0.35,sgT2g:0.52,par5:4.79,drv:292,form:3,hist:4},
+  {name:"Dustin Johnson",odds:12500,champ:true,sgApp:0.22,sgAtg:0.18,sgT2g:0.38,par5:4.72,drv:309,form:2,hist:7},
+  {name:"Ryan Gerard",odds:12500,champ:false,sgApp:0.42,sgAtg:0.35,sgT2g:0.58,par5:4.78,drv:298,form:5,hist:1},
+  {name:"Ryan Fox",odds:12500,champ:false,sgApp:0.35,sgAtg:0.32,sgT2g:0.52,par5:4.80,drv:300,form:3,hist:2},
+  {name:"Alex Noren",odds:12500,champ:false,sgApp:0.28,sgAtg:0.35,sgT2g:0.48,par5:4.82,drv:285,form:2,hist:3},
+  {name:"Anthony Kim",odds:12500,champ:false,sgApp:0.18,sgAtg:0.22,sgT2g:0.35,par5:4.82,drv:299,form:2,hist:4},
+  {name:"Keegan Bradley",odds:15000,champ:false,sgApp:0.28,sgAtg:0.32,sgT2g:0.45,par5:4.78,drv:295,form:3,hist:3},
+  {name:"Rasmus Hojgaard",odds:15000,champ:false,sgApp:0.32,sgAtg:0.35,sgT2g:0.52,par5:4.80,drv:298,form:3,hist:2},
+  {name:"Billy Horschel",odds:15000,champ:false,sgApp:0.28,sgAtg:0.42,sgT2g:0.48,par5:4.81,drv:283,form:3,hist:4},
+  {name:"Aldrich Potgieter",odds:15000,champ:false,sgApp:0.22,sgAtg:0.28,sgT2g:0.38,par5:4.84,drv:330,form:3,hist:1},
+  {name:"Max Greyserman",odds:15000,champ:false,sgApp:0.25,sgAtg:0.32,sgT2g:0.42,par5:4.83,drv:291,form:3,hist:1},
+  {name:"Taylor Pendrith",odds:17500,champ:false,sgApp:0.22,sgAtg:0.22,sgT2g:0.38,par5:4.80,drv:319,form:3,hist:2},
+  {name:"Byeong Hun An",odds:17500,champ:false,sgApp:0.28,sgAtg:0.28,sgT2g:0.45,par5:4.82,drv:292,form:3,hist:3},
+  {name:"Davis Thompson",odds:17500,champ:false,sgApp:0.25,sgAtg:0.28,sgT2g:0.42,par5:4.82,drv:295,form:3,hist:2},
+  {name:"Sergio Garcia",odds:17500,champ:true,sgApp:0.15,sgAtg:0.28,sgT2g:0.32,par5:4.78,drv:286,form:2,hist:7},
+  {name:"Kurt Kitayama",odds:17500,champ:false,sgApp:0.22,sgAtg:0.25,sgT2g:0.38,par5:4.84,drv:294,form:2,hist:2},
+  {name:"Rasmus Neergaard-Petersen",odds:17500,champ:false,sgApp:0.18,sgAtg:0.22,sgT2g:0.32,par5:4.86,drv:298,form:3,hist:1},
+  {name:"Nick Taylor",odds:17500,champ:false,sgApp:0.25,sgAtg:0.28,sgT2g:0.42,par5:4.83,drv:296,form:3,hist:2},
+  {name:"Matt McCarty",odds:17500,champ:false,sgApp:0.22,sgAtg:0.25,sgT2g:0.38,par5:4.85,drv:293,form:3,hist:1},
+  {name:"Nico Echavarria",odds:17500,champ:false,sgApp:0.22,sgAtg:0.28,sgT2g:0.38,par5:4.84,drv:301,form:3,hist:2},
+  {name:"Jayden Schaper",odds:20000,champ:false,sgApp:0.18,sgAtg:0.22,sgT2g:0.32,par5:4.86,drv:295,form:2,hist:1},
+  {name:"Tom McKibbin",odds:20000,champ:false,sgApp:0.20,sgAtg:0.25,sgT2g:0.35,par5:4.86,drv:298,form:2,hist:1},
+  {name:"Haotong Li",odds:20000,champ:false,sgApp:0.18,sgAtg:0.22,sgT2g:0.32,par5:4.87,drv:295,form:2,hist:2},
+  {name:"Davis Riley",odds:25000,champ:false,sgApp:0.15,sgAtg:0.18,sgT2g:0.28,par5:4.89,drv:292,form:2,hist:2},
+  {name:"Andrew Novak",odds:25000,champ:false,sgApp:0.15,sgAtg:0.20,sgT2g:0.28,par5:4.90,drv:291,form:2,hist:1},
+  {name:"Pierceson Coody",odds:25000,champ:false,sgApp:0.18,sgAtg:0.18,sgT2g:0.30,par5:4.88,drv:295,form:2,hist:1},
+  {name:"Denny McCarthy",odds:30000,champ:false,sgApp:0.18,sgAtg:0.32,sgT2g:0.35,par5:4.87,drv:285,form:2,hist:2},
+  {name:"Danny Willett",odds:30000,champ:true,sgApp:0.12,sgAtg:0.22,sgT2g:0.28,par5:4.88,drv:281,form:1,hist:5},
+  {name:"Bubba Watson",odds:30000,champ:true,sgApp:0.08,sgAtg:0.18,sgT2g:0.22,par5:4.89,drv:305,form:1,hist:6},
+  {name:"Charl Schwartzel",odds:30000,champ:true,sgApp:0.08,sgAtg:0.15,sgT2g:0.21,par5:4.92,drv:289,form:1,hist:5},
+  {name:"Marco Penge",odds:7000,champ:false,sgApp:0.40,sgAtg:0.36,sgT2g:0.60,par5:4.76,drv:294,form:4,hist:1},
+];
+
+function getTier(odds) {
+  if (odds <= 1600) return 1;
+  if (odds <= 5000) return 2;
+  if (odds <= 12500) return 3;
+  return 4;
+}
+
+function calcScore(p) {
+  const appScore = Math.max(0, Math.min(1, p.sgApp / 1.18));
+  const atgScore = Math.max(0, Math.min(1, p.sgAtg / 0.65));
+  const t2gScore = Math.max(0, Math.min(1, p.sgT2g / 1.52));
+  const par5Score = Math.max(0, (4.92 - p.par5) / (4.92 - 4.48));
+  const drvScore = Math.min(1, Math.max(0, (p.drv - 275) / (330 - 275)));
+  const formScore = p.form / 10;
+  const histScore = p.hist / 10;
+  const raw = (appScore * 0.28) + (t2gScore * 0.20) + (atgScore * 0.16) + (par5Score * 0.14) + (drvScore * 0.09) + (formScore * 0.08) + (histScore * 0.05);
+  return Math.round(raw * 100);
+}
+
+let sortField = 'score';
+let sortDir = -1;
+
+function setSort(f) {
+  if (sortField === f) { sortDir *= -1; } else { sortField = f; sortDir = -1; }
+  render();
+}
+
+function handleSelectSort() {
+  const v = document.getElementById('sort-col').value;
+  sortField = v;
+  sortDir = -1;
+  if (v === 'odds') sortDir = 1;
+  render();
+}
+
+function starRating(val, max) {
+  const filled = Math.round((val / max) * 5);
+  return '<span style="color:#c8a000">' + '★'.repeat(filled) + '</span><span style="color:#ddd">' + '★'.repeat(5 - filled) + '</span>';
+}
+
+function render() {
+  const search = document.getElementById('search').value.toLowerCase();
+  const tierFilter = document.getElementById('tier-filter').value;
+  let data = PLAYERS.map(p => ({...p, tier: getTier(p.odds), score: calcScore(p)}));
+  if (search) data = data.filter(p => p.name.toLowerCase().includes(search));
+  if (tierFilter) data = data.filter(p => p.tier == tierFilter);
+  data.sort((a, b) => {
+    let va = a[sortField], vb = b[sortField];
+    if (sortField === 'name') return sortDir * va.localeCompare(vb);
+    if (sortField === 'par5') return -sortDir * (va - vb);
+    return sortDir * (vb - va);
+  });
+  document.getElementById('count-info').textContent = `Showing ${data.length} of ${PLAYERS.length} players`;
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = data.map((p, i) => {
+    const tierClass = ['','t1','t2','t3','t4'][p.tier];
+    const tierLabel = ['','T1','T2','T3','T4'][p.tier];
+    const barColor = p.score >= 70 ? '#1D9E75' : p.score >= 50 ? '#378ADD' : p.score >= 35 ? '#BA7517' : '#888780';
+    const barPct = Math.min(100, p.score);
+    const sgFmt = (v) => {
+      const cls = v > 0.05 ? 'sg-pos' : v < -0.05 ? 'sg-neg' : 'sg-neu';
+      return `<span class="${cls}">${v > 0 ? '+' : ''}${v.toFixed(2)}</span>`;
+    };
+    const champDot = p.champ ? '<span class="past-champ" title="Past Masters champion"></span>' : '';
+    const rowBg = i % 2 === 0 ? '' : 'background:#fafaf8';
+    return `<tr style="${rowBg}">
+      <td class="name-cell">${p.name}${champDot}</td>
+      <td><span class="tier-badge ${tierClass}">${tierLabel}</span></td>
+      <td class="odds-cell">+${p.odds.toLocaleString()}</td>
+      <td><div class="score-bar"><div class="bar-bg"><div class="bar-fill" style="width:${barPct}%;background:${barColor}"></div></div><span class="score-num" style="color:${barColor}">${p.score}</span></div></td>
+      <td>${sgFmt(p.sgApp)}</td>
+      <td>${sgFmt(p.sgAtg)}</td>
+      <td>${sgFmt(p.sgT2g)}</td>
+      <td style="color:#666">${p.par5.toFixed(2)}</td>
+      <td style="color:#666">${p.drv} yds</td>
+      <td>${starRating(p.form, 10)}</td>
+      <td>${starRating(p.hist, 10)}</td>
+    </tr>`;
+  }).join('');
+}
+
+render();
+</script>
+</body>
+</html>
